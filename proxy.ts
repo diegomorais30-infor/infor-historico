@@ -50,6 +50,21 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
+  // Colaborador de férias: sem acesso até o fim das férias (o banco também não entrega nenhum dado).
+  if (user && !ehPublica(path) && path !== "/ferias" && !path.startsWith("/api/") && !path.startsWith("/auth/")) {
+    const marca = `ok:${user.id}`;
+    if (request.cookies.get("ferias_chk")?.value !== marca) {
+      const { data: f } = await supabase.rpc("minhas_ferias");
+      if (f) {
+        const url = request.nextUrl.clone();
+        url.pathname = "/ferias";
+        url.search = "";
+        return NextResponse.redirect(url);
+      }
+      response.cookies.set("ferias_chk", marca, { maxAge: 300, httpOnly: true, sameSite: "lax", secure: true, path: "/" });
+    }
+  }
+
   if (user && path === "/login") {
     const url = request.nextUrl.clone();
     url.pathname = "/dashboard";

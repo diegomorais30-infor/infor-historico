@@ -31,6 +31,18 @@ Tabelas: `companies`, `company_invites`, `profiles`, `clients`, `equipment`, `ma
 `maintenance_parts`, `maintenance_files`, `contracts`, `meter_readings`, `invoices`, `service_requests`. Pasta de arquivos privada: `maintenance-files`.
 As funções públicas `get_public_equipment(token)` e `create_service_request(...)` alimentam a página do QR code (a segunda limita 3 pedidos por hora por impressora).
 
+## NFS-e Nacional (em homologação)
+Emissão direta na Sefin Nacional (padrão nacional da NFS-e), sem intermediário. Código em `lib/nfse/`:
+`dps.ts` monta o XML da DPS (layout 1.01), `assinatura.ts` assina com o A1, `sefin.ts` envia com mTLS e `emitir.ts` junta tudo e grava em `nfse_documents`.
+
+1. Rode `supabase/migrations/20261203_nfse_nacional.sql` no SQL Editor do Supabase.
+2. Cadastre `NFSE_CERT_PFX_BASE64` e `NFSE_CERT_SENHA` na Vercel (ver `.env.example`).
+3. Preencha **Notas fiscais → Configurações de NF** (código IBGE, Simples, série e próximo nº da DPS) com o ambiente em **Homologação**.
+4. Cadastre os **Tipos de serviço** com código de tributação nacional (6 dígitos), desdobramento municipal (3) e NBS (9), conforme a contabilidade.
+5. **Notas fiscais → Emitir NFS-e**. Em homologação a nota vai para a Produção Restrita, sem validade fiscal.
+
+Produção só funciona com `NFSE_PERMITIR_PRODUCAO=sim` no servidor.
+
 ## Pendências conhecidas
 - Portal do cliente (envio de leitura e chamados), ordens de serviço de balcão, precificador e financeiro (contas a receber)
 - Bloqueio automático quando o período de teste termina

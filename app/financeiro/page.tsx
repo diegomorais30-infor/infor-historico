@@ -6,6 +6,8 @@ import { getContexto } from "@/lib/contexto";
 import { createClient } from "@/lib/supabase/server";
 import { fmtData, hojeBR, moeda } from "@/lib/format";
 import { podeEditar, podeVer } from "@/lib/permissoes";
+import { gerarCobranca } from "./cobranca-actions";
+import { ROTULO_COBRANCA } from "@/lib/asaas";
 
 const FORMAS = ["Pix", "Dinheiro", "Débito", "Crédito", "Boleto", "Transferência"];
 const CATEGORIAS = ["Ordem de Serviço", "Venda", "Contrato de locação", "Salário", "Aluguel", "Fornecedor", "Impostos", "Alimentação", "Combustível", "Outros"];
@@ -14,7 +16,7 @@ const BASES: Record<string, string> = { pagamento: "Data Pagamento", competencia
 const num = (v: FormDataEntryValue | null) => Number(String(v || "0").replace(/\./g, "").replace(",", ".")) || 0;
 const txt = (v: FormDataEntryValue | null) => String(v || "").trim() || null;
 
-type Params = { mes?: string; base?: string; situ?: string; tipo?: string; q?: string; cli?: string; desc?: string; forma?: string; cat?: string; novo?: string; editar?: string; erro?: string };
+type Params = { mes?: string; base?: string; situ?: string; tipo?: string; q?: string; cli?: string; desc?: string; forma?: string; cat?: string; ok?: string; novo?: string; editar?: string; erro?: string };
 
 function url(p: Params, mudar: Params = {}) {
   const m: Record<string, string | undefined> = { ...p, ...mudar };
@@ -159,6 +161,10 @@ export default async function Faturas({ searchParams }: { searchParams: Promise<
     vdIds.length ? supabase.from("sales").select("id, number").in("id", vdIds) : Promise.resolve({ data: [] as any[] }),
     supabase.from("finance_entries").select("category").not("category", "is", null).limit(3000),
   ]);
+  const ids = lista.map((e) => e.id);
+  const { data: cobs } = ids.length ? await supabase.from("asaas_cobrancas").select("entry_id, status, tipo, link_fatura, pix_payload, created_at").in("entry_id", ids.slice(0, 300)).order("created_at", { ascending: false }) : { data: [] as any[] };
+  const cobPor = new Map<string, any>();
+  for (const c of cobs ?? []) if (!cobPor.has(c.entry_id)) cobPor.set(c.entry_id, c);
   const nOS = new Map((oss ?? []).map((o: any) => [o.id, o.number]));
   const nVD = new Map((vds ?? []).map((o: any) => [o.id, o.number]));
   const categorias = [...new Set([...CATEGORIAS, ...(cats ?? []).map((c: any) => c.category)])].sort();
@@ -212,6 +218,7 @@ export default async function Faturas({ searchParams }: { searchParams: Promise<
       <div className="headrow" style={{ marginBottom: 12 }}>
         <div>
           <h1 className="title">Faturas</h1>
+          {gerente && <Link className="muted" href="/financeiro/cobranca">⚙ Cobrança online (boleto/PIX)</Link>}
           <div className="muted">Receitas e despesas do período</div>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
@@ -239,6 +246,7 @@ export default async function Faturas({ searchParams }: { searchParams: Promise<
       </div>
 
       {sp.erro && <div className="error" style={{ marginBottom: 12 }}>{sp.erro}</div>}
+      {sp.ok && <div className="badge" style={{ marginBottom: 12 }}>{sp.ok}</div>}
 
       <div className="grid g3" style={{ marginBottom: 14 }}>
         <Cartao titulo="RECEBIMENTOS" cor="#16a36a" valor={recTotal} sub={`${moeda(recPago)} já recebidos`} pago={recPago} total={recTotal} rotuloPago="recebido" faltam={recTotal - recPago} />
@@ -367,6 +375,24 @@ export default async function Faturas({ searchParams }: { searchParams: Promise<
                       <td>
                         <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
                           <Link className="btn secondary" href={url(atual, { editar: e.id, novo: undefined })}>✏️</Link>
+                          {rec && !e.paid_at && (cobPor.get(e.id) ? (
+                            <details className="baixa">
+                              <summary className="btn secondary" title="Cobrança online">💳 {ROTULO_COBRANCA[cobPor.get(e.id).status] ?? cobPor.get(e.id).status}</summary>
+                              <div className="baixa-veu" />
+                              <div className="baixa-pop">
+                                <h3 style={{ margin: "0 0 8px" }}>Cobrança online</h3>
+                                {cobPor.get(e.id).link_fatura && <p><a href={cobPor.get(e.id).link_fatura} target="_blank" rel="noreferrer">Abrir boleto/PIX do cliente ↗</a><br /><span className="muted">Envie este link ao cliente.</span></p>}
+                                {cobPor.get(e.id).pix_payload && <label className="field">PIX copia e cola<input readOnly value={cobPor.get(e.id).pix_payload} /></label>}
+                              </div>
+                            </details>
+                          ) : (
+                            <form action={gerarCobranca}>
+                              <input type="hidden" name="id" value={e.id} />
+                              <input type="hidden" name="volta" value={volta} />
+                              <input type="hidden" name="tipo" value="UNDEFINED" />
+                              <button className="btn secondary" title="Gerar boleto e PIX">💳 Cobrar</button>
+                            </form>
+                          ))}
                           {gerente && !e.order_id && !e.sale_id && (
                             <form action={excluir}>
                               <input type="hidden" name="id" value={e.id} />

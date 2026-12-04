@@ -40,6 +40,18 @@ async function salvarDados(formData: FormData) {
     notes: g("notes"),
   });
   if (!dados.client_id) redirect(`/equipamentos/${id}?erro=` + encodeURIComponent("Escolha o cliente."));
+  // Avisa em qual cliente o patrimônio/série já está ativo (só quando o valor foi alterado).
+  const { data: atual } = await supabase.from("equipment").select("asset_tag, serial_number").eq("id", id).single();
+  for (const [campo, rotulo] of [["asset_tag", "patrimônio"], ["serial_number", "nº de série"]] as const) {
+    const v = dados[campo] as string | null;
+    if (!v || v === (atual as any)?.[campo]) continue;
+    const { data: outros } = await supabase.from("equipment").select("id, code, clients(name)").eq(campo, v).neq("id", id).neq("status", "inactive").limit(3);
+    if (outros?.length) {
+      const o: any = outros[0];
+      const msg = `O ${rotulo} ${v} já está ativo em ${o.clients?.name ?? "outro cliente"} (${o.code}). Se a máquina foi trocada, use "🔄 Trocar impressora" na máquina que saiu.`;
+      redirect(`/equipamentos/${id}?erro=` + encodeURIComponent(msg));
+    }
+  }
   const { error } = await supabase.from("equipment").update(dados).eq("id", id);
   if (error) {
     const msg = error.message.includes("equipment_asset_tag_uq") ? "Já existe outro equipamento ativo com esse patrimônio." : error.message;
@@ -47,6 +59,54 @@ async function salvarDados(formData: FormData) {
   }
   revalidatePath(`/equipamentos/${id}`);
   redirect(`/equipamentos/${id}?ok=1`);
+}
+
+// Troca: a máquina nova assume cliente/contrato da que saiu; a antiga fica inativa e sem contrato. Tudo registrado.
+async function trocarImpressora(formData: FormData) {
+  "use server";
+  const id = String(formData.get("id"));
+  const volta = `/equipamentos/${id}`;
+  const falha = (m: string) => redirect(`${volta}?erro=` + encodeURIComponent(m));
+  const { supabase, perfil } = await getContexto();
+  if (!podeEditar(perfil?.role, perfil?.permissions, "equipamentos")) return falha("Sem permissão.");
+  const busca = String(formData.get("nova") ?? "").trim();
+  if (!busca) return falha("Informe o código, nº de série ou patrimônio da máquina que entrou.");
+  const motivo = String(formData.get("motivo") ?? "").trim() || null;
+
+  const { data: velha } = await supabase.from("equipment").select("id, code, client_id, contract_id, vinculo, location, notes, brand, model, status, clients(name)").eq("id", id).single();
+  if (!velha) return falha("Equipamento não encontrado.");
+  const { data: achadas } = await supabase.from("equipment").select("id, code, client_id, status, brand, model, notes, clients(name)")
+    .or(`code.eq.${busca},serial_number.eq.${busca},asset_tag.eq.${busca}`).neq("id", id).limit(5);
+  if (!achadas?.length) return falha(`Não encontrei "${busca}". Cadastre a máquina nova em Equipamentos → Novo e tente de novo.`);
+  if (achadas.length > 1) return falha(`Encontrei mais de uma máquina com "${busca}". Use o código (ex.: ${achadas[0].code}).`);
+  const nova: any = achadas[0];
+
+  const outroCliente = nova.status !== "inactive" && nova.client_id !== velha.client_id;
+  if (outroCliente && formData.get("confirmo") !== "on") {
+    return falha(`⚠ A máquina ${nova.code} está ATIVA em ${nova.clients?.name ?? "outro cliente"}. Se ela realmente saiu de lá, marque "Confirmo" e envie de novo.`);
+  }
+
+  const hoje = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+  const dm = hoje.split("-").reverse().join("/");
+  const cli: any = (velha as any).clients;
+  const { error: e1 } = await supabase.from("equipment").update({
+    client_id: velha.client_id, contract_id: velha.contract_id, vinculo: velha.vinculo, location: velha.location,
+    status: "active", installation_date: hoje,
+    notes: [nova.notes, `${dm}: entrou no lugar de ${velha.code} (${cli?.name ?? "cliente"})${motivo ? " — " + motivo : ""}.`].filter(Boolean).join("\n"),
+  }).eq("id", nova.id);
+  if (e1) return falha("Não foi possível colocar a máquina nova: " + e1.message);
+  const { error: e2 } = await supabase.from("equipment").update({
+    status: "inactive", contract_id: null,
+    notes: [velha.notes, `${dm}: trocada por ${nova.code}${motivo ? " — " + motivo : ""}.`].filter(Boolean).join("\n"),
+  }).eq("id", velha.id);
+  if (e2) return falha("A nova entrou, mas a antiga não foi desativada: " + e2.message);
+
+  await supabase.from("equipment_trocas").insert({
+    old_equipment_id: velha.id, new_equipment_id: nova.id, client_id: velha.client_id, contract_id: velha.contract_id,
+    veio_de_client_id: outroCliente ? nova.client_id : null, motivo,
+  });
+  revalidatePath("/equipamentos");
+  redirect(`/equipamentos/${nova.id}?ok=1`);
 }
 
 async function salvarVinculo(formData: FormData) {
@@ -112,6 +172,9 @@ export default async function DetalheEquipamento({ params, searchParams }: { par
     .order("service_date", { ascending: false });
 
   const lista: any[] = manutencoes ?? [];
+  const { data: trocas } = await supabase.from("equipment_trocas")
+    .select("id, data, motivo, old_equipment_id, new_equipment_id, old:equipment!equipment_trocas_old_equipment_id_fkey(code, brand, model), nova:equipment!equipment_trocas_new_equipment_id_fkey(code, brand, model)")
+    .or(`old_equipment_id.eq.${id},new_equipment_id.eq.${id}`).order("data", { ascending: false });
 
   // Nome dos técnicos (a manutenção guarda só o id)
   const idsTecnicos = [...new Set(lista.map((m) => m.technician_id).filter(Boolean))];
@@ -205,6 +268,30 @@ export default async function DetalheEquipamento({ params, searchParams }: { par
             <div style={{ gridColumn: "1/-1" }}><button className="btn primary" type="submit">Salvar dados</button></div>
           </form>
         </details>
+      )}
+
+      {editar && e.status !== "inactive" && (
+        <details className="card" style={{ marginBottom: 14 }}>
+          <summary style={{ cursor: "pointer", fontWeight: 700 }}>🔄 Trocar impressora (esta máquina sai, outra entra)</summary>
+          <form action={trocarImpressora} className="grid g3" style={{ marginTop: 12 }}>
+            <input type="hidden" name="id" value={e.id} />
+            <label className="field" style={{ gridColumn: "span 2" }}>Máquina que entrou (código, nº de série ou patrimônio)<input name="nova" required placeholder="Ex.: EQ-00123 ou nº de série" /></label>
+            <label className="field">Motivo (opcional)<input name="motivo" placeholder="Ex.: defeito, upgrade" /></label>
+            <label className="field" style={{ gridColumn: "1/-1", flexDirection: "row", alignItems: "center", gap: 8 }}><input type="checkbox" name="confirmo" /> Se a máquina nova estiver ativa em outro cliente, confirmo que ela saiu de lá</label>
+            <div className="muted" style={{ gridColumn: "1/-1", fontSize: 13 }}>A nova assume o cliente, o contrato e o local desta. Esta fica inativa e sem contrato. A máquina nova precisa estar cadastrada antes.</div>
+            <div style={{ gridColumn: "1/-1" }}><button className="btn primary" type="submit">Confirmar troca</button></div>
+          </form>
+        </details>
+      )}
+      {(trocas ?? []).length > 0 && (
+        <div className="card" style={{ marginBottom: 14 }}>
+          <b>Histórico de trocas</b>
+          {(trocas ?? []).map((t: any) => (
+            <div key={t.id} className="muted" style={{ marginTop: 6 }}>
+              {fmtData(t.data)} · <Link href={`/equipamentos/${t.old_equipment_id}`}>{t.old?.code} {t.old?.brand} {t.old?.model}</Link> → <Link href={`/equipamentos/${t.new_equipment_id}`}>{t.nova?.code} {t.nova?.brand} {t.nova?.model}</Link>{t.motivo ? ` · ${t.motivo}` : ""}
+            </div>
+          ))}
+        </div>
       )}
 
       <form action={salvarVinculo} className="card" style={{ marginBottom: 14, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>

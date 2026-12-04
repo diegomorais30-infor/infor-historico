@@ -5,35 +5,37 @@ import { notFound, redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { getContexto } from "@/lib/contexto";
 import { createClient } from "@/lib/supabase/server";
+import { acharEquipamento, instalar, removerParaEstoque } from "@/lib/equip-mov";
 import { STATUS_CONTRATO, STATUS_FATURA, fmtData, hojeBR, mesRotulo, moeda } from "@/lib/format";
 
 function voltar(id: string, tipo: "erro" | "aviso", texto: string): never {
   redirect(`/contratos/${id}?${tipo}=${encodeURIComponent(texto)}`);
 }
 
+// Adiciona uma impressora ao contrato (pode vir do estoque ou de outro cliente: avisa antes).
 async function vincular(formData: FormData) {
   "use server";
   const supabase = await createClient();
   const contrato = String(formData.get("contrato"));
-  const equipamento = String(formData.get("equipamento") || "");
-  if (!equipamento) voltar(contrato, "erro", "Escolha uma impressora.");
-  const { error } = await supabase.from("equipment").update({ contract_id: contrato }).eq("id", equipamento);
-  if (error) voltar(contrato, "erro", error.message);
+  const { data: c } = await supabase.from("contracts").select("client_id").eq("id", contrato).single();
+  if (!c) voltar(contrato, "erro", "Contrato não encontrado.");
+  const { eq, erro } = await acharEquipamento(supabase, String(formData.get("busca") || ""));
+  if (erro || !eq) voltar(contrato, "erro", erro ?? "Máquina não encontrada.");
+  const r = await instalar(supabase, eq, c!.client_id, contrato, formData.get("confirmo") === "on");
+  if (!r.ok) voltar(contrato, "erro", r.erro);
   revalidatePath(`/contratos/${contrato}`);
-  redirect(`/contratos/${contrato}`);
+  voltar(contrato, "aviso", `Impressora ${(r as any).codigo} adicionada ao contrato.`);
 }
 
+// Remove do contrato e do cliente: a máquina volta para o estoque da Infor.
 async function desvincular(formData: FormData) {
   "use server";
   const supabase = await createClient();
   const contrato = String(formData.get("contrato"));
-  const { error } = await supabase
-    .from("equipment")
-    .update({ contract_id: null })
-    .eq("id", String(formData.get("equipamento")));
-  if (error) voltar(contrato, "erro", error.message);
+  const r = await removerParaEstoque(supabase, String(formData.get("equipamento")), String(formData.get("motivo") || "") || null);
+  if (!r.ok) voltar(contrato, "erro", r.erro);
   revalidatePath(`/contratos/${contrato}`);
-  redirect(`/contratos/${contrato}`);
+  voltar(contrato, "aviso", `Impressora ${(r as any).codigo} removida do contrato e devolvida ao estoque.`);
 }
 
 async function fecharMes(formData: FormData) {
@@ -205,7 +207,8 @@ export default async function DetalheContrato({
                     <form action={desvincular}>
                       <input type="hidden" name="contrato" value={id} />
                       <input type="hidden" name="equipamento" value={e.id} />
-                      <button className="btn danger">Remover</button>
+                      <input name="motivo" placeholder="Motivo (opcional)" style={{ width: 130 }} />
+                      <button className="btn danger" title="Tira do cliente e devolve ao estoque da Infor">Remover</button>
                     </form>
                   )}
                 </td>
@@ -221,17 +224,11 @@ export default async function DetalheContrato({
           </tbody>
         </table>
         {gerente && (
-          <form action={vincular} className="inline" style={{ marginTop: 14 }}>
+          <form action={vincular} className="inline" style={{ marginTop: 14, flexWrap: "wrap" }}>
             <input type="hidden" name="contrato" value={id} />
-            <select name="equipamento" defaultValue="">
-              <option value="">Adicionar impressora deste cliente...</option>
-              {(livres ?? []).map((e: any) => (
-                <option key={e.id} value={e.id}>
-                  {e.code} — {e.brand} {e.model}
-                </option>
-              ))}
-            </select>
-            <button className="btn secondary">Vincular</button>
+            <input name="busca" required placeholder="Código, nº de série ou patrimônio" style={{ minWidth: 240 }} />
+            <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 13 }}><input type="checkbox" name="confirmo" /> Confirmo se ela estiver ativa em outro cliente</label>
+            <button className="btn secondary">➕ Adicionar impressora</button>
           </form>
         )}
       </section>

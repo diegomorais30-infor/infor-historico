@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { podeEditar } from "@/lib/permissoes";
 import QR from "./qr";
+import { acharEquipamento, instalar, removerParaEstoque, ESTOQUE_CLIENT_ID } from "@/lib/equip-mov";
 
 async function removerPatrimonio(formData: FormData) {
   "use server";
@@ -109,6 +110,29 @@ async function trocarImpressora(formData: FormData) {
   redirect(`/equipamentos/${nova.id}?ok=1`);
 }
 
+async function removerDoCliente(formData: FormData) {
+  "use server";
+  const id = String(formData.get("id"));
+  const supabase = await createClient();
+  const r = await removerParaEstoque(supabase, id, String(formData.get("motivo") || "").trim() || null);
+  revalidatePath(`/equipamentos/${id}`);
+  redirect(`/equipamentos/${id}?` + (r.ok ? "ok=1" : "erro=" + encodeURIComponent(r.erro)));
+}
+
+async function instalarEmCliente(formData: FormData) {
+  "use server";
+  const id = String(formData.get("id"));
+  const supabase = await createClient();
+  const clienteId = String(formData.get("client_id") || "");
+  const contratoId = String(formData.get("contract_id") || "") || null;
+  if (!clienteId) redirect(`/equipamentos/${id}?erro=` + encodeURIComponent("Escolha o cliente."));
+  const { eq, erro } = await acharEquipamento(supabase, (await supabase.from("equipment").select("code").eq("id", id).single()).data?.code ?? "");
+  if (erro || !eq) redirect(`/equipamentos/${id}?erro=` + encodeURIComponent(erro ?? "Equipamento não encontrado."));
+  const r = await instalar(supabase, eq, clienteId, contratoId, formData.get("confirmo") === "on", String(formData.get("motivo") || "").trim() || null);
+  revalidatePath(`/equipamentos/${id}`);
+  redirect(`/equipamentos/${id}?` + (r.ok ? "ok=1" : "erro=" + encodeURIComponent(r.erro)));
+}
+
 async function salvarVinculo(formData: FormData) {
   "use server";
   const id = String(formData.get("id"));
@@ -172,6 +196,9 @@ export default async function DetalheEquipamento({ params, searchParams }: { par
     .order("service_date", { ascending: false });
 
   const lista: any[] = manutencoes ?? [];
+  const noEstoque = (e as any).client_id === ESTOQUE_CLIENT_ID;
+  const { data: contratosAtivos } = editar && noEstoque ? await supabase.from("contracts").select("id, code, client_id").eq("status", "active").order("code").limit(2000) : { data: [] as any[] };
+  const { data: movs } = await supabase.from("equipment_movimentos").select("id, tipo, data, motivo, de:clients!equipment_movimentos_de_client_id_fkey(name), para:clients!equipment_movimentos_para_client_id_fkey(name)").eq("equipment_id", id).order("created_at", { ascending: false }).limit(20);
   const { data: trocas } = await supabase.from("equipment_trocas")
     .select("id, data, motivo, old_equipment_id, new_equipment_id, old:equipment!equipment_trocas_old_equipment_id_fkey(code, brand, model), nova:equipment!equipment_trocas_new_equipment_id_fkey(code, brand, model)")
     .or(`old_equipment_id.eq.${id},new_equipment_id.eq.${id}`).order("data", { ascending: false });
@@ -282,6 +309,50 @@ export default async function DetalheEquipamento({ params, searchParams }: { par
             <div style={{ gridColumn: "1/-1" }}><button className="btn primary" type="submit">Confirmar troca</button></div>
           </form>
         </details>
+      )}
+      {editar && !noEstoque && (
+        <details className="card" style={{ marginBottom: 14 }}>
+          <summary style={{ cursor: "pointer", fontWeight: 700 }}>↩ Remover impressora do cliente (volta ao estoque)</summary>
+          <form action={removerDoCliente} style={{ marginTop: 12, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <input type="hidden" name="id" value={e.id} />
+            <input name="motivo" placeholder="Motivo (opcional)" style={{ minWidth: 220 }} />
+            <button className="btn secondary" type="submit">Remover do cliente</button>
+            <span className="muted" style={{ fontSize: 13 }}>Sai do contrato e do cliente e volta para o estoque da Infor.</span>
+          </form>
+        </details>
+      )}
+      {editar && noEstoque && (
+        <details className="card" style={{ marginBottom: 14 }} open>
+          <summary style={{ cursor: "pointer", fontWeight: 700 }}>➕ Instalar esta impressora em um cliente</summary>
+          <form action={instalarEmCliente} className="grid g3" style={{ marginTop: 12 }}>
+            <input type="hidden" name="id" value={e.id} />
+            <label className="field" style={{ gridColumn: "span 2" }}>Cliente
+              <select name="client_id" required defaultValue="">
+                <option value="">Escolha…</option>
+                {(todosClientes ?? []).filter((c: any) => c.id !== ESTOQUE_CLIENT_ID).map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </label>
+            <label className="field">Contrato (opcional)
+              <select name="contract_id" defaultValue="">
+                <option value="">Sem contrato</option>
+                {(contratosAtivos ?? []).map((c: any) => <option key={c.id} value={c.id}>{c.code}</option>)}
+              </select>
+            </label>
+            <label className="field" style={{ gridColumn: "1/-1" }}>Motivo (opcional)<input name="motivo" /></label>
+            <div className="muted" style={{ gridColumn: "1/-1", fontSize: 13 }}>Atenção: o contrato escolhido deve ser do cliente escolhido.</div>
+            <div style={{ gridColumn: "1/-1" }}><button className="btn primary" type="submit">Instalar</button></div>
+          </form>
+        </details>
+      )}
+      {(movs ?? []).length > 0 && (
+        <div className="card" style={{ marginBottom: 14 }}>
+          <b>Movimentações</b>
+          {(movs ?? []).map((m: any) => (
+            <div key={m.id} className="muted" style={{ marginTop: 6 }}>
+              {fmtData(m.data)} · {m.tipo === "instalada" ? "Instalada" : "Removida"}: {m.de?.name ?? "—"} → {m.para?.name ?? "—"}{m.motivo ? ` · ${m.motivo}` : ""}
+            </div>
+          ))}
+        </div>
       )}
       {(trocas ?? []).length > 0 && (
         <div className="card" style={{ marginBottom: 14 }}>

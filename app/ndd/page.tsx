@@ -10,32 +10,37 @@ export const dynamic = "force-dynamic";
 export default async function MonitoramentoNdd() {
   const { supabase, perfil } = await getContexto();
 
-  const [cR, pR, sR, rR] = await Promise.all([
-    supabase.from("ndd_customers").select("ndd_id, name, display_name, city").limit(5000),
+  const [cR, pR, sR, rR, okR] = await Promise.all([
+    supabase.from("ndd_customers").select("ndd_id, name, display_name, city, synced_at").limit(5000),
     supabase
       .from("ndd_printers")
-      .select("ndd_id, customer_ndd_id, customer_name, serial_number, asset_number, manufacturer, model, printer_type, address, is_monitored, last_counter_at")
+      .select("ndd_id, customer_ndd_id, customer_name, serial_number, asset_number, manufacturer, model, printer_type, address, is_monitored, last_counter_at, synced_at")
       .limit(10000),
     supabase
       .from("ndd_supplies")
-      .select("printer_ndd_id, supply_key, customer_ndd_id, supply_type, supply_color, part_number, load_pct, is_finishing, estimated_end")
+      .select("printer_ndd_id, supply_key, customer_ndd_id, supply_type, supply_color, part_number, load_pct, is_finishing, estimated_end, synced_at")
       .limit(20000),
     supabase.from("ndd_sync_runs").select("finished_at, ok, message").not("finished_at", "is", null).order("finished_at", { ascending: false }).limit(1),
+    supabase.from("ndd_sync_runs").select("started_at").eq("ok", true).order("started_at", { ascending: false }).limit(1),
   ]);
+  // A leitura pelo portal só insere/atualiza linhas (não apaga). O que não veio na
+  // última leitura com sucesso (impressora retirada, cliente removido) fica de fora.
+  const corte = okR.data?.[0]?.started_at ? new Date(okR.data[0].started_at).getTime() - 60_000 : 0;
+  const atual = (r: { synced_at?: string | null }) => !r.synced_at || new Date(r.synced_at).getTime() >= corte;
   const erroTabela = cR.error || pR.error || sR.error;
 
   const supPorImpressora = new Map<string, any[]>();
-  for (const s of sR.data ?? []) {
+  for (const s of (sR.data ?? []).filter(atual)) {
     const l = supPorImpressora.get(s.printer_ndd_id) ?? [];
     l.push(s);
     supPorImpressora.set(s.printer_ndd_id, l);
   }
 
   const clientes = new Map<string, ClienteNdd>();
-  for (const c of cR.data ?? []) {
+  for (const c of (cR.data ?? []).filter(atual)) {
     clientes.set(c.ndd_id, { id: c.ndd_id, nome: c.display_name || c.name, cidade: c.city ?? "", impressoras: [] });
   }
-  for (const p of pR.data ?? []) {
+  for (const p of (pR.data ?? []).filter(atual)) {
     const id = p.customer_ndd_id ?? `nome:${p.customer_name ?? "?"}`;
     if (!clientes.has(id)) clientes.set(id, { id, nome: p.customer_name ?? "(sem cliente)", cidade: "", impressoras: [] });
     const sup = (supPorImpressora.get(p.ndd_id) ?? []).map((s) => ({

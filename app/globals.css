@@ -431,3 +431,79 @@ input,select,textarea,button{font-family:inherit;font-size:13px}
 .os-dica ol{margin:6px 0 4px 18px;padding:0}
 .os-dica p{margin:4px 0 0}
 @media print{.os-dica{display:none}}
+
+/* ===== Monitoramento NDD (tela /ndd) — tema escuro para TV, logo como marca d'água ===== */
+.ndd-pagina{
+  color-scheme:dark;
+  --bg:#0a1a33;--card:#10284a;--ink:#e8eef7;--muted:#9db0c9;--line:#223c63;--soft:#173560;--input:#0c2140;--link:#78b8ff;
+  --ndd-bad:#ff4d5e;--ndd-warn:#ffc83d;--ndd-ok:#2ecc71;
+  position:relative;isolation:isolate;min-height:100vh;background:var(--bg);color:var(--ink)
+}
+.ndd-pagina::before{
+  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:url(/logo-infor-transparente.png) center 55%/min(70vw,900px) no-repeat;opacity:.07
+}
+.ndd-pagina h1,.ndd-pagina h2,.ndd-pagina h3{color:var(--ink)}
+.ndd-pagina .card{background:color-mix(in srgb,var(--card) 92%,transparent);box-shadow:none}
+.ndd-pagina .table th,.ndd-pagina .table td{border-color:var(--line)}
+.ndd-topo{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.ndd-logo{height:64px;width:auto;background:#fff;border-radius:12px;padding:6px 10px}
+.ndd-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:14px}
+.ndd-kpis .card{padding:14px 16px}
+.ndd-big{font-size:32px;font-weight:800;font-variant-numeric:tabular-nums;margin-top:2px}
+.ndd-k-crit .ndd-big{color:var(--ndd-bad)}.ndd-k-aten .ndd-big{color:var(--ndd-warn)}
+.ndd-barra{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:6px}
+.ndd-barra input{flex:1 1 240px;min-width:0}
+.ndd-chips{display:flex;gap:6px;flex-wrap:wrap}
+.ndd-chip{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 14px;cursor:pointer;font:inherit;font-weight:700}
+.ndd-chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.ndd-chip-n{margin-left:6px;opacity:.75;font-variant-numeric:tabular-nums}
+.ndd-legenda{margin:0 0 12px;font-size:12px}
+.ndd-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.ndd-card{display:flex;flex-direction:column;gap:6px;text-align:left;font:inherit;color:var(--ink);cursor:pointer;
+  background:var(--card);border:1px solid var(--line);border-left:6px solid var(--line);border-radius:14px;padding:14px}
+.ndd-card:hover,.ndd-card:focus-visible{outline:2px solid var(--link);outline-offset:1px}
+.ndd-card.st-critico{border-color:var(--ndd-bad);background:color-mix(in srgb,var(--ndd-bad) 22%,var(--card))}
+.ndd-card.st-atencao{border-color:var(--ndd-warn);background:color-mix(in srgb,var(--ndd-warn) 20%,var(--card))}
+.ndd-card.st-ok{border-color:var(--ndd-ok);background:color-mix(in srgb,var(--ndd-ok) 16%,var(--card))}
+.ndd-nome{font-weight:800;font-size:15px;line-height:1.25}
+.ndd-cidade{font-size:12px}
+.ndd-tag{align-self:flex-start;font-size:12px;font-weight:800;padding:2px 10px;border-radius:999px;border:1px solid currentColor}
+.ndd-tag.st-critico{color:var(--ndd-bad)}.ndd-tag.st-atencao{color:var(--ndd-warn)}.ndd-tag.st-ok{color:var(--ndd-ok)}.ndd-tag.st-sem{color:var(--muted)}
+.ndd-plist{display:flex;flex-direction:column;gap:8px;margin-top:2px}
+.ndd-pitem{display:flex;flex-direction:column;gap:3px}
+.ndd-row{display:flex;justify-content:space-between;gap:8px;font-size:13px}
+.ndd-row b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.ndd-pnome{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.ndd-row b.n-critico,.ndd-tn-critico{color:var(--ndd-bad);font-weight:800}
+.ndd-row b.n-atencao,.ndd-tn-atencao{color:var(--ndd-warn);font-weight:800}
+.ndd-row b.n-ok,.ndd-tn-ok{color:var(--ndd-ok);font-weight:800}
+.ndd-meter{display:block;height:7px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden}
+.ndd-meter i{display:block;height:100%}
+.ndd-meter i.n-critico{background:var(--ndd-bad)}.ndd-meter i.n-atencao{background:var(--ndd-warn)}.ndd-meter i.n-ok{background:var(--ndd-ok)}
+.ndd-prox{font-size:12px;font-weight:800}
+.ndd-alerta{display:flex;gap:10px;align-items:flex-start;border:2px solid var(--ndd-bad);border-radius:14px;padding:12px 16px;margin-bottom:14px;
+  background:color-mix(in srgb,var(--ndd-bad) 22%,var(--bg));font-size:15px}
+.ndd-alerta-ico{font-size:22px;line-height:1;color:var(--ndd-bad)}
+.ndd-alerta b{color:#ffd1d6}
+.ndd-alerta button,.ndd-link{border:0;background:none;color:#fff;text-decoration:underline;cursor:pointer;font:inherit;font-weight:800;padding:0}
+.ndd-fundo{position:fixed;inset:0;z-index:50;background:rgba(3,10,24,.7);display:flex;align-items:flex-start;justify-content:center;padding:4vh 12px;overflow:auto}
+.ndd-detalhe{width:min(1100px,100%)}
+@keyframes nddPisca{0%,100%{box-shadow:0 0 0 0 rgba(255,77,94,.7)}50%{box-shadow:0 0 0 8px rgba(255,77,94,0);background:color-mix(in srgb,var(--ndd-bad) 40%,var(--card))}}
+@keyframes nddPiscaIco{0%,100%{opacity:1}50%{opacity:.2}}
+@media (prefers-reduced-motion: no-preference){
+  .ndd-card.st-critico{animation:nddPisca 1.2s ease-in-out infinite}
+  .ndd-alerta{animation:nddPisca 1.6s ease-in-out infinite}
+  .ndd-alerta-ico,.ndd-tag.st-critico{animation:nddPiscaIco 1s steps(2,jump-none) infinite}
+}
+/* TV / tela grande: letras maiores */
+@media (min-width:1800px){
+  .ndd-pagina{font-size:17px}
+  .ndd-grid{grid-template-columns:repeat(auto-fill,minmax(340px,1fr))}
+  .ndd-nome{font-size:19px}.ndd-row{font-size:16px}.ndd-big{font-size:44px}
+}
+.ndd-avisos{border:1px solid var(--line);background:color-mix(in srgb,var(--card) 92%,transparent);border-radius:14px;padding:10px 14px;margin-bottom:14px;display:flex;flex-direction:column;gap:4px}
+.ndd-avisos-h{display:flex;justify-content:space-between;gap:8px;margin-bottom:2px}
+.ndd-aviso{font-size:13px;padding-left:10px;border-left:4px solid var(--line)}
+.ndd-aviso.novo{border-color:var(--link)}.ndd-aviso.melhor{border-color:var(--ndd-ok)}
+.ndd-aviso.pior,.ndd-aviso.saiu{border-color:var(--ndd-bad)}

@@ -59,6 +59,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         M("/dashboard", "Início", "🏠", true, { secao: A }),
         M("/tarefas", "Tarefas", "✅", true, { secao: A }),
         M("/chamados", "Chamados", "📩", v("chamados"), { badge: abertos, secao: A }),
+        M("/ndd", "Monitoramento NDD", "🖨️", true, { secao: A }),
         M("/orcamentos", "Lista de orçamentos", "📝", v("os"), { grupo: "Orçamentos", sub: true, secao: A }),
         M("/modulo/modelos-orcamento", "Modelos de orçamento", "📄", v("os"), { grupo: "Orçamentos", sub: true, secao: A }),
         M("/os?status=todas", "Todas", "🛠️", v("os"), { grupo: "Ordens de serviço", sub: true, secao: A, contagem: osTodas }),

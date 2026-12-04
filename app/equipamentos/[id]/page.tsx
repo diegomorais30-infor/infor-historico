@@ -126,6 +126,10 @@ async function instalarEmCliente(formData: FormData) {
   const clienteId = String(formData.get("client_id") || "");
   const contratoId = String(formData.get("contract_id") || "") || null;
   if (!clienteId) redirect(`/equipamentos/${id}?erro=` + encodeURIComponent("Escolha o cliente."));
+  if (contratoId) {
+    const { data: k } = await supabase.from("contracts").select("client_id").eq("id", contratoId).single();
+    if (!k || k.client_id !== clienteId) redirect(`/equipamentos/${id}?erro=` + encodeURIComponent("Esse contrato não é do cliente escolhido."));
+  }
   const { eq, erro } = await acharEquipamento(supabase, (await supabase.from("equipment").select("code").eq("id", id).single()).data?.code ?? "");
   if (erro || !eq) redirect(`/equipamentos/${id}?erro=` + encodeURIComponent(erro ?? "Equipamento não encontrado."));
   const r = await instalar(supabase, eq, clienteId, contratoId, formData.get("confirmo") === "on", String(formData.get("motivo") || "").trim() || null);

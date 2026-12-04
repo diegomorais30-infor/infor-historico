@@ -6,6 +6,7 @@ import { getContexto } from "@/lib/contexto";
 import { createClient } from "@/lib/supabase/server";
 import { podeEditar } from "@/lib/permissoes";
 import SelecionarTodos from "./selecionar";
+import { STATUS_EQUIPAMENTO } from "@/lib/format";
 
 // Remove só o número de patrimônio dos equipamentos marcados (o equipamento, o histórico e o QR continuam).
 async function limparPatrimonio(formData: FormData) {
@@ -33,23 +34,25 @@ async function marcarVinculo(formData: FormData) {
   msg(error ? error.message : `${ids.length} equipamento(s) marcado(s) como ${vinculo === "contrato" ? "contrato" : "avulso"}.`);
 }
 
-// Só administrador; só avulsos (sem contrato). Apaga também histórico de manutenções/leituras desses equipamentos.
+// Só administrador. Não exclui máquina ATIVA que esteja num contrato (primeiro remova do cliente ou inative).
+// Apaga também histórico de manutenções/leituras desses equipamentos.
 async function excluirMarcados(formData: FormData) {
   "use server";
-  const ids = formData.getAll("ids").map(String).filter(Boolean);
+  const unico = String(formData.get("excluir_um") || "");
+  const ids = unico ? [unico] : formData.getAll("ids").map(String).filter(Boolean);
   const volta = String(formData.get("volta") || "/equipamentos");
   const msg = (m: string) => redirect(volta + (volta.includes("?") ? "&" : "?") + "aviso=" + encodeURIComponent(m));
   const { supabase, perfil } = await getContexto();
   if (perfil?.role !== "admin") msg("Apenas administradores podem excluir equipamentos.");
   if (!ids.length) msg("Marque ao menos um equipamento.");
   if (!formData.get("confirmo")) msg("Marque “Confirmo” para excluir.");
-  const { data: avulsos } = await supabase.from("equipment").select("id").in("id", ids).is("contract_id", null).eq("vinculo", "avulso");
-  const ok = (avulsos ?? []).map((x: any) => x.id);
-  if (!ok.length) msg("Só equipamentos de clientes avulsos (sem contrato) podem ser excluídos.");
+  const { data: lista } = await supabase.from("equipment").select("id, status, contract_id").in("id", ids);
+  const ok = (lista ?? []).filter((x: any) => !(x.contract_id && x.status !== "inactive")).map((x: any) => x.id);
+  if (!ok.length) msg("Máquina ativa e dentro de contrato não pode ser excluída. Remova-a do cliente (volta ao estoque) ou deixe-a inativa antes.");
   await supabase.from("os_equipment").delete().in("equipment_id", ok);
   const { error } = await supabase.from("equipment").delete().in("id", ok);
   revalidatePath("/equipamentos");
-  msg(error ? "Não foi possível excluir: " + error.message : `${ok.length} equipamento(s) avulso(s) excluído(s).` + (ok.length < ids.length ? " Os com contrato foram mantidos." : ""));
+  msg(error ? "Não foi possível excluir: " + error.message : `${ok.length} equipamento(s) excluído(s).` + (ok.length < ids.length ? " As ativas dentro de contrato foram mantidas." : ""));
 }
 
 export default async function Equipamentos({ searchParams }: { searchParams: Promise<{ q?: string; f?: string; aviso?: string }> }) {
@@ -111,9 +114,9 @@ export default async function Equipamentos({ searchParams }: { searchParams: Pro
       )}
       {perfil?.role === "admin" && (
         <p className="muted" style={{ margin: "0 0 10px", display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-          Máquinas de clientes avulsos que não são patrimônio da Infor: marque e exclua (apaga também o histórico delas).
+          Excluir máquinas marcadas (ou use o 🗑 da linha). Apaga também o histórico delas. Ativas dentro de contrato não são excluídas.
           <label style={{ display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" name="confirmo" /> Confirmo</label>
-          <button className="btn secondary" type="submit" formAction={excluirMarcados} style={{ color: "#b91c1c" }}>🗑 Excluir avulsos marcados</button>
+          <button className="btn secondary" type="submit" formAction={excluirMarcados} style={{ color: "#b91c1c" }}>🗑 Excluir marcados</button>
         </p>
       )}
       <section className="card" style={{ overflowX: "auto" }}>
@@ -139,8 +142,8 @@ export default async function Equipamentos({ searchParams }: { searchParams: Pro
                 <td>{e.color ?? "—"}</td>
                 <td>{e.location ?? "—"}</td>
                 <td><span className="badge">{e.vinculo === "contrato" ? "Contrato" : "Avulso"}</span></td>
-                <td><span className="badge">{e.status}</span></td>
-                <td style={{ whiteSpace: "nowrap" }}><Link className="btn primary" href={`/equipamentos/${e.id}`} title="Editar">✎</Link></td>
+                <td><span className="badge">{STATUS_EQUIPAMENTO[e.status] ?? e.status}</span></td>
+                <td style={{ whiteSpace: "nowrap" }}><Link className="btn primary" href={`/equipamentos/${e.id}`} title="Editar">✎</Link>{perfil?.role === "admin" && <button className="btn secondary" type="submit" formAction={excluirMarcados} name="excluir_um" value={e.id} title="Excluir (marque Confirmo no topo)" style={{ marginLeft: 6, color: "#b91c1c" }}>🗑</button>}</td>
               </tr>
             ))}
             {!lista.length && <tr><td colSpan={12} className="muted">Nenhum equipamento encontrado.</td></tr>}

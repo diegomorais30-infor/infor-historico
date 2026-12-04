@@ -167,8 +167,8 @@ async function excluirEquipamento(formData: FormData) {
   const { supabase, perfil } = await getContexto();
   const volta = `/equipamentos/${id}`;
   if (perfil?.role !== "admin") redirect(volta);
-  const { data: eq } = await supabase.from("equipment").select("contract_id, vinculo").eq("id", id).single();
-  if (!eq || eq.contract_id || eq.vinculo !== "avulso") redirect(`/equipamentos?aviso=${encodeURIComponent("Só é possível excluir equipamentos de clientes avulsos (sem contrato).")}`);
+  const { data: eq } = await supabase.from("equipment").select("contract_id, vinculo, status").eq("id", id).single();
+  if (!eq || (eq.contract_id && (eq as any).status !== "inactive")) redirect(`/equipamentos?aviso=${encodeURIComponent("Máquina ativa dentro de contrato não pode ser excluída. Remova do cliente ou deixe inativa antes.")}`);
   await supabase.from("os_equipment").delete().eq("equipment_id", id);
   const { error } = await supabase.from("equipment").delete().eq("id", id);
   revalidatePath("/equipamentos");
@@ -413,10 +413,10 @@ export default async function DetalheEquipamento({ params, searchParams }: { par
         </div>
       </div>
 
-      {perfil?.role === "admin" && (e as any).vinculo === "avulso" && !e.contract_id && (
+      {perfil?.role === "admin" && !(e.contract_id && e.status !== "inactive") && (
         <form action={excluirEquipamento} className="card" style={{ marginTop: 18, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
           <input type="hidden" name="id" value={e.id} />
-          <span className="muted" style={{ flex: 1, minWidth: 220 }}>Máquina de cliente avulso (não é patrimônio da Infor). Excluir apaga também o histórico de manutenções e leituras deste equipamento.</span>
+          <span className="muted" style={{ flex: 1, minWidth: 220 }}>Excluir apaga também o histórico de manutenções e leituras deste equipamento.</span>
           <label style={{ display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" name="confirmo" required /> Confirmo</label>
           <button className="btn secondary" type="submit" style={{ color: "#b91c1c" }}>🗑 Excluir equipamento</button>
         </form>

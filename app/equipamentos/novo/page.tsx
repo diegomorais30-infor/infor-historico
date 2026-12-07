@@ -31,6 +31,8 @@ export default function NovoEquipamento() {
   const [loading, setLoading] = useState(false);
   // Equipamento já cadastrado em outro cliente (mesmo patrimônio ou nº de série): oferece transferir.
   const [existente, setExistente] = useState<any>(null);
+  // Já existe no MESMO cliente (mesmo patrimônio ou nº de série): mostra qual e deixa abrir para editar.
+  const [mesmo, setMesmo] = useState<any[]>([]);
 
   useEffect(() => {
     createClient()
@@ -54,6 +56,7 @@ export default function NovoEquipamento() {
     }
     setLoading(true);
     setExistente(null);
+    setMesmo([]);
     const sb = createClient();
     const filtros: string[] = [];
     if (form.asset_tag.trim()) filtros.push(`asset_tag.eq.${form.asset_tag.trim()}`);
@@ -61,13 +64,19 @@ export default function NovoEquipamento() {
     if (filtros.length) {
       const { data: ja } = await sb
         .from("equipment")
-        .select("id, code, asset_tag, serial_number, brand, model, client_id, clients(name)")
+        .select("id, code, asset_tag, serial_number, brand, model, location, client_id, clients(name)")
         .or(filtros.join(","))
         .neq("status", "inactive")
-        .neq("client_id", form.client_id)
-        .limit(1);
-      if (ja && ja.length) {
-        setExistente(ja[0]);
+        .limit(10);
+      const dupMesmo = (ja ?? []).filter((x: any) => x.client_id === form.client_id);
+      const dupOutro = (ja ?? []).filter((x: any) => x.client_id !== form.client_id);
+      if (dupMesmo.length) {
+        setMesmo(dupMesmo);
+        setLoading(false);
+        return;
+      }
+      if (dupOutro.length) {
+        setExistente(dupOutro[0]);
         setLoading(false);
         return;
       }
@@ -79,7 +88,7 @@ export default function NovoEquipamento() {
       .select("id")
       .single();
     if (error) {
-      setMsg(error.message);
+      setMsg(error.message.includes("equipment_asset_tag_uq") ? "Já existe outro equipamento ativo com esse patrimônio. Procure-o na lista de Equipamentos, tire o patrimônio dele ou escolha outro número." : error.message);
       setLoading(false);
       return;
     }
@@ -148,6 +157,18 @@ export default function NovoEquipamento() {
             ))}
           </select>
         </label>
+        {mesmo.length > 0 && (
+          <div className="card" style={{ gridColumn: "1/-1", borderColor: "#f59e0b" }}>
+            <b>Já existe no mesmo cliente com esse patrimônio ou nº de série.</b>
+            {mesmo.map((m: any) => (
+              <p key={m.id} style={{ margin: "6px 0" }}>
+                {m.code} · {m.brand} {m.model} · patrimônio <b>{m.asset_tag ?? "—"}</b> · série <b>{m.serial_number ?? "—"}</b>{m.location ? ` · ${m.location}` : ""}{" "}
+                <a href={`/equipamentos/${m.id}`} style={{ color: "var(--link)", fontWeight: 700 }}>Abrir e editar →</a>
+              </p>
+            ))}
+            <p className="muted" style={{ margin: "6px 0" }}>Para trocar o patrimônio de uma máquina, abra a que já existe e edite. Para outra máquina, use um patrimônio diferente.</p>
+          </div>
+        )}
         {existente && (
           <div className="card" style={{ gridColumn: "1/-1", borderColor: "#f59e0b" }}>
             <b>Este equipamento já está cadastrado em outro cliente.</b>

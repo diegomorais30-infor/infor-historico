@@ -431,3 +431,29 @@ input,select,textarea,button{font-family:inherit;font-size:13px}
 .os-dica ol{margin:6px 0 4px 18px;padding:0}
 .os-dica p{margin:4px 0 0}
 @media print{.os-dica{display:none}}
+
+/* ===== Celular: nada pode passar da largura da tela (formulários, etapas, cartões) ===== */
+@media screen and (max-width:800px){
+  .wrap,.card,.os-bloco,.os-cartao,.conteudo,form,label,.field,fieldset{min-width:0;max-width:100%;box-sizing:border-box}
+  .g4,.g3,.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .g4>*,.g3>*,.g2>*{min-width:0}
+  .os-form{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .os-form>*{min-width:0;max-width:100%}
+  .os-form select,.os-form input,.os-form textarea{width:100% !important;max-width:100%;box-sizing:border-box;text-overflow:ellipsis}
+  .os-ro{flex-wrap:wrap;word-break:break-word}
+  .os-bloco,.os-cartao{overflow-x:auto}
+  img,video,canvas,iframe,pre{max-width:100%}
+}
+@media screen and (max-width:600px){
+  .g4,.g3,.g2{grid-template-columns:minmax(0,1fr)}
+  .os-form{grid-template-columns:minmax(0,1fr)}
+  .os-form .field,.os-form>*{grid-column:1 / -1 !important}
+  /* etapas da OS: cabem na tela, em duas linhas, sem rolar para o lado */
+  .os-stepper{overflow:visible}
+  .os-grupos{display:none}
+  .os-etapas,.os-barra{min-width:0 !important}
+  .os-etapas{flex-wrap:wrap;gap:4px}
+  .os-etapas div{flex:1 1 calc(25% - 4px);min-width:0;clip-path:none;border-radius:8px;font-size:11px;padding:8px 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .os-num{font-size:18px}
+  .os-chips{justify-content:flex-start}
+}

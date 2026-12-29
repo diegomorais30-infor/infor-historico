@@ -16,7 +16,7 @@ import MenuLateral, { type ItemMenu } from "@/components/menu-lateral";
 export const viewport = { themeColor: "#0a1a33" };
 
 export const metadata = {
-  appleWebApp: { capable: true, title: NOME_PRODUTO, statusBarStyle: "black-translucent" as const },
+  appleWebApp: { capable: true, title: NOME_PRODUTO, statusBarStyle: "black" as const },
   title: NOME_PRODUTO,
   description: "Gestão de equipamentos e manutenções",
 };

@@ -121,6 +121,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         M("/tags", "Tags", "🏷️", papel === "admin", { grupo: "Configurações", sub: true, secao: G }),
         M("/anexos", "Anexos", "📎", papel === "admin", { grupo: "Configurações", sub: true, secao: G }),
         M("/parametros", "Parâmetros", "🎛️", papel === "admin", { grupo: "Configurações", sub: true, secao: G }),
+        M("/backup", "Backup dos dados", "💾", papel === "admin", { grupo: "Configurações", sub: true, secao: G }),
         M("/whatsapp", "WhatsApp", "whatsapp", papel === "admin", { secao: G }),
         M("/painel", "Painel de gestão", "🧭", papel === "admin", { secao: G }),
       ].filter(Boolean) as ItemMenu[])

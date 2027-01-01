@@ -1,3 +1,11 @@
 {
-  "regions": ["pdx1"]
+  "regions": [
+    "pdx1"
+  ],
+  "crons": [
+    {
+      "path": "/api/backup/auto",
+      "schedule": "0 6 * * 0"
+    }
+  ]
 }
